@@ -1,0 +1,100 @@
+{
+ "samples": [
+  {
+   "file": "pklot-pucpr-sunny.jpg",
+   "thumb": "pklot-pucpr-sunny.thumb.jpg",
+   "camera": "PKLot PUCPR",
+   "weather": "sunny",
+   "split": "test_days",
+   "heldOut": false
+  },
+  {
+   "file": "pklot-ufpr04-cloudy.jpg",
+   "thumb": "pklot-ufpr04-cloudy.thumb.jpg",
+   "camera": "PKLot UFPR04",
+   "weather": "cloudy",
+   "split": "test_days",
+   "heldOut": false
+  },
+  {
+   "file": "pklot-ufpr05-sunny.jpg",
+   "thumb": "pklot-ufpr05-sunny.thumb.jpg",
+   "camera": "PKLot UFPR05",
+   "weather": "sunny",
+   "split": "test_days",
+   "heldOut": false
+  },
+  {
+   "file": "cnr-camera1-rainy.jpg",
+   "thumb": "cnr-camera1-rainy.thumb.jpg",
+   "camera": "CNRPark-EXT camera 1",
+   "weather": "rainy",
+   "split": "test_days",
+   "heldOut": false
+  },
+  {
+   "file": "cnr-camera2-sunny.jpg",
+   "thumb": "cnr-camera2-sunny.thumb.jpg",
+   "camera": "CNRPark-EXT camera 2",
+   "weather": "sunny",
+   "split": "test_days",
+   "heldOut": false
+  },
+  {
+   "file": "cnr-camera3-rainy.jpg",
+   "thumb": "cnr-camera3-rainy.thumb.jpg",
+   "camera": "CNRPark-EXT camera 3",
+   "weather": "rainy",
+   "split": "test_cnr_holdout",
+   "heldOut": true
+  },
+  {
+   "file": "cnr-camera4-sunny.jpg",
+   "thumb": "cnr-camera4-sunny.thumb.jpg",
+   "camera": "CNRPark-EXT camera 4",
+   "weather": "sunny",
+   "split": "test_days",
+   "heldOut": false
+  },
+  {
+   "file": "cnr-camera5-sunny.jpg",
+   "thumb": "cnr-camera5-sunny.thumb.jpg",
+   "camera": "CNRPark-EXT camera 5",
+   "weather": "sunny",
+   "split": "test_days",
+   "heldOut": false
+  },
+  {
+   "file": "cnr-camera6-sunny.jpg",
+   "thumb": "cnr-camera6-sunny.thumb.jpg",
+   "camera": "CNRPark-EXT camera 6",
+   "weather": "sunny",
+   "split": "test_days",
+   "heldOut": false
+  },
+  {
+   "file": "cnr-camera7-sunny.jpg",
+   "thumb": "cnr-camera7-sunny.thumb.jpg",
+   "camera": "CNRPark-EXT camera 7",
+   "weather": "sunny",
+   "split": "test_days",
+   "heldOut": false
+  },
+  {
+   "file": "cnr-camera8-overcast.jpg",
+   "thumb": "cnr-camera8-overcast.thumb.jpg",
+   "camera": "CNRPark-EXT camera 8",
+   "weather": "overcast",
+   "split": "test_cnr_holdout",
+   "heldOut": true
+  },
+  {
+   "file": "cnr-camera9-sunny.jpg",
+   "thumb": "cnr-camera9-sunny.thumb.jpg",
+   "camera": "CNRPark-EXT camera 9",
+   "weather": "sunny",
+   "split": "test_days",
+   "heldOut": false
+  }
+ ]
+}

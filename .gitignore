@@ -1,0 +1,26 @@
+# datasets, weights, training outputs (project rule: never commit these)
+Data/
+data/raw/
+data/pklot_obb/
+data/pklot_hbb/
+runs/
+*.pt
+*.onnx
+backend/models/*
+!backend/models/.gitkeep
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# frontend
+frontend/node_modules/
+frontend/dist/
+
+# misc
+.DS_Store
+Thumbs.db
+*.log
+.env
