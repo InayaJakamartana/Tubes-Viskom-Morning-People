@@ -358,7 +358,7 @@ report/
 - Check label coverage and license before using any dataset. Record the result in `data/SOURCES.md`.
 - Never train on, or tune thresholds with, the team test photos or the held-out cameras and lots.
 - Run a smoke test before any long training run, and ask before starting a long run.
-- Keep seeds, configs and split lists under version control. Do not commit datasets, weights or `runs/`.
+- Keep seeds, configs and split lists under version control. Do not commit datasets or `runs/`. The website's model weights in `backend/models/` are committed (decided 2026-12-16).
 - Stay within the scope above. Do not add stall types, reservation, pricing, maps, accounts, history or a database.
 - Do not store or log uploaded images.
 - Do not state numbers in the report that our own runs did not produce or that were not checked against a source.

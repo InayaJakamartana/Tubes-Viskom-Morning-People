@@ -1,4 +1,4 @@
-# datasets, weights, training outputs (project rule: never commit these)
+# datasets and training outputs (never commit these)
 Data/
 data/raw/
 data/pklot_obb/
@@ -6,8 +6,8 @@ data/pklot_hbb/
 runs/
 *.pt
 *.onnx
-backend/models/*
-!backend/models/.gitkeep
+# the website's model weights in backend/models ARE committed
+!backend/models/*.pt
 
 # python
 .venv/
