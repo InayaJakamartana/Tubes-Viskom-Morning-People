@@ -1,9 +1,0 @@
-# Local copy of the dataset config. In Colab, convert_pklot_xml.py writes
-# /content/data/pklot_hbb/dataset.yaml with absolute paths; the notebook uses that one.
-path: data/pklot_hbb
-train: images/train
-val: images/val
-test: images/test
-names:
-  0: empty_spot
-  1: occupied_spot
