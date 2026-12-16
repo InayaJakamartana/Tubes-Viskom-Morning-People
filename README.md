@@ -1,36 +1,39 @@
-# ParkSpot: Parking Space Availability Detection (YOLO26s-OBB)
+# ParkSpot: Parking Space Availability Detection
 
-Tugas Besar Visi Komputer. Upload a parking-lot photo (or take one with the camera); a YOLO26s-OBB model
-detects stalls and marks each one available or occupied.
-```
-backend/    FastAPI + Ultralytics (POST /api/analyze, GET /api/health)
-frontend/   React + TypeScript + Vite + Tailwind (EN / ID)
-colab_v2/   dataset merge, training notebooks and evaluation (Google Colab)
-```
+Tugas Besar Visi Komputer. Upload a photo of a parking lot or take one with the camera. A YOLO26s-OBB model
+detects the parking stalls and marks each one available or occupied.
 
-## Run the website locally (Windows, PowerShell)
+The website shows:
+
+- the annotated photo, with a rotated box on each stall
+- numbered spots, filtered by All / Available / Occupied
+- a dashboard for that photo, with a download of the annotated image
+- 12 sample CCTV frames to try without your own photo
+- a hint when a photo does not look like a CCTV view
+- an English / Bahasa Indonesia toggle
+
+## Run it locally (Windows, PowerShell)
+
+You need Python 3.11 and Node.js. The trained weights are included in the repo, so there is nothing to download
+separately.
 
 One-time setup, from the repo root:
 
 ```powershell
-python -m venv .venv
+py -3.11 -m venv .venv
 .venv\Scripts\python -m pip install -r backend\requirements.txt
 cd frontend; npm install; npm run build; cd ..
 ```
 
-Put the trained weights at `backend\models\best.pt` (`outputs/best_e6_obb.pt` on Drive), then:
+Start the server:
 
 ```powershell
 .venv\Scripts\python -m uvicorn app.main:app --app-dir backend --port 8000
 ```
 
-Open <http://localhost:8000>. FastAPI serves the built frontend and the API on one port.
+Open <http://localhost:8000>. One server provides both the website and the API. Press `Ctrl+C` to stop it.
 
-**No trained model yet?** Start with synthetic boxes to try the interface. The page shows a "Demo mode" banner, and these are not real detections:
-
-```powershell
-$env:DEMO_MODE = "1"; .venv\Scripts\python -m uvicorn app.main:app --app-dir backend --port 8000
-```
+Run `npm run build` again after changing anything in `frontend/`.
 
 ### Frontend development (hot reload)
 
@@ -39,44 +42,86 @@ $env:DEMO_MODE = "1"; .venv\Scripts\python -m uvicorn app.main:app --app-dir bac
 cd frontend; npm run dev                                                              # terminal 2
 ```
 
-Open <http://localhost:5173> (Vite proxies `/api` to port 8000).
+Open <http://localhost:5173>. Vite forwards `/api` to port 8000.
 
-### Phone camera
+### From a phone on the same Wi-Fi
 
-The browser only allows the camera on `https://` or `localhost`. On a phone in the same Wi-Fi, `http://<laptop-ip>:8000`
-works for uploads but the camera button reports that HTTPS is required.
+Add `--host 0.0.0.0` to the server command, then open `http://<laptop-ip>:8000` on the phone. Anyone on that network
+can then reach the server. Photo upload works, but the in-page camera needs HTTPS or `localhost`.
 
-## Backend settings (environment variables)
+## Models
+
+| File in `backend/models/` | What it is |
+|---|---|
+| `best.pt` | the model the website loads; the same file as `best_e6_obb.pt` |
+| `best_e6_obb.pt` | E6: YOLO26s-OBB (rotated boxes), trained at 1280 px |
+| `best_e5_s.pt` | E5: YOLO26s with horizontal boxes, trained at 960 px, kept for comparison |
+
+To run E5 instead:
+
+```powershell
+$env:MODEL_PATH = "backend/models/best_e5_s.pt"; $env:IMGSZ = "960"
+.venv\Scripts\python -m uvicorn app.main:app --app-dir backend --port 8000
+```
+
+These variables stay set in that PowerShell window. Open a new one to go back to E6.
+
+## How well it works
+
+E6, measured with NMS at 1280 px:
+
+| Test set | Images | mAP50 | Recall |
+|---|---|---|---|
+| Training cameras, unseen days | 677 | 0.990 | 0.997 |
+| Two CNRPark-EXT cameras never trained on | 600 | 0.981 | 0.977 |
+| ACPDS photos of unseen lots | 27 | 0.811 | 0.764 |
+
+Expect it to miss stalls in new lots. Top-down drone photos were a known failure of the earlier E5 model, and no
+top-down data was added for E6. Full results and limitations are in [project_notes.md](project_notes.md).
+
+## API
+
+- `GET /api/health`: whether a model is loaded, and which one.
+- `POST /api/analyze`: multipart field `file` (JPG, PNG or WEBP). Returns each spot's number, status, confidence and
+  four-corner polygon, plus a summary.
+
+Uploaded images are processed in memory only. They are never written to disk or logged.
+
+## Settings (environment variables)
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MODEL_PATH` | `backend/models/best.pt` | trained weights (OBB; an HBB model also works, boxes become 4-corner polygons) |
-| `CONF_THRESHOLD` | `0.25` | detection confidence threshold; tune on the validation split |
+| `MODEL_PATH` | `backend/models/best.pt` | weights to load (rotated or horizontal boxes) |
+| `CONF_THRESHOLD` | `0.25` | detection confidence threshold (not tuned yet) |
 | `LOW_CONF_THRESHOLD` | `0.5` | spots below this are flagged "low confidence" |
-| `USE_NMS_FREE` | `0` | `1` = YOLO26 one-to-one head (no NMS); `0` = NMS (default, chosen from the E5 evaluation) |
+| `IMGSZ` | the model's training size | inference size |
+| `USE_NMS_FREE` | `0` | `1` = YOLO26 one-to-one head, without NMS |
 | `NMS_IOU` | `0.5` | NMS overlap threshold; lower removes more stacked boxes |
-| `AGNOSTIC_NMS` | `1` | NMS across both classes, so one stall cannot get an empty and an occupied box |
-| `IMGSZ` | model's training size | inference size, e.g. `1280` |
-| `DEVICE` | auto | `cpu`, `0` (GPU) … |
+| `AGNOSTIC_NMS` | `1` | NMS across both classes, so one stall cannot be both empty and occupied |
+| `DEVICE` | auto | `cpu`, `0` (GPU), ... |
 | `MAX_UPLOAD_MB` | `10` | upload limit |
-| `FRONTEND_ORIGIN` | `http://localhost:5173,http://127.0.0.1:5173` | CORS origins (comma-separated) |
-| `DEMO_MODE` | `0` | synthetic boxes, for UI work without weights |
-
-Uploaded images are processed in memory only. They are never written to disk or logged.
+| `FRONTEND_ORIGIN` | `http://localhost:5173,http://127.0.0.1:5173` | allowed CORS origins, comma-separated |
+| `FRONTEND_DIST` | `frontend/dist` | built website to serve |
+| `DEMO_MODE` | `0` | `1` = made-up boxes for interface work, not real detections |
 
 ## Tests
 
 ```powershell
 .venv\Scripts\python -m pytest backend\tests -q
-cd frontend; npm run typecheck
+npm --prefix frontend run typecheck
 ```
 
 ## Training
 
-The notebooks in `colab_v2/` train on a merge of PKLot, CNRPark-EXT and ACPDS:
-`Parking_e6_obb.ipynb` (the model the website uses) and `Parking_v2_training.ipynb` (the earlier
-horizontal-box model). Both are generated by `colab_v2/build_notebook.py`. Upload the folder to Google Drive,
-open a notebook in Colab with a GPU and run the cells in order.
+```
+backend/    FastAPI + Ultralytics
+frontend/   React + TypeScript + Vite + Tailwind
+colab_v2/   dataset merge, training notebooks and evaluation (Google Colab)
+```
+
+Training uses a merge of PKLot, CNRPark-EXT and ACPDS. `colab_v2/Parking_e6_obb.ipynb` trains E6 and
+`colab_v2/Parking_v2_training.ipynb` trains E5; both are generated by `colab_v2/build_notebook.py`. Upload the folder
+to Google Drive, open a notebook in Colab with a GPU and run the cells in order.
 
 ## Licenses
 
