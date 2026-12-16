@@ -9,7 +9,7 @@ Team: Muhammad Zayyad Azizan (103012340211), Farrel Immanuel Pasaribu (103012340
 
 ## Goal
 
-A website where the user uploads a photo of a parking lot or takes one with their camera. A lightweight YOLO model detects
+A website where the user uploads a photo of a parking lot or picks a sample photo. A lightweight YOLO model detects
 every parking stall in the photo and labels it available or occupied. The site shows the annotated photo, a list of spot
 numbers by status, and a small dashboard for that photo.
 
@@ -54,13 +54,14 @@ Kept from phase 1:
 
 - Classes stay at two: `0 = empty_spot`, `1 = occupied_spot`.
 - EV and disabled stall types are out of scope.
-- Camera input is a snapshot, processed exactly like an upload. No live video.
+- No camera feature (dropped 2026-12-16; phase 1 had planned a snapshot). The input is an uploaded or sample photo; on a phone
+  the file picker may offer the camera. No live video.
 - The model runs in a Python backend (FastAPI), not in the browser.
 - The dashboard shows only the current photo. No database, history or trends. Uploaded images are processed in memory and never stored or logged.
 - Out of scope: reservation, pricing, walking time, maps, user accounts.
 - UI languages: English and Bahasa Indonesia with a toggle. Hosting: local only for now.
 - Status colors: available `#16a34a`, occupied `#d97706`. Color is never the only cue (dashed outline for occupied, text labels everywhere).
-- Training runs on Colab; the data pipeline lives in `colab/`.
+- Training runs on Colab; the data pipeline lives in `colab_v2/` (the phase-1 `colab/` folder was removed).
 
 Changed (approved: the team restarted the project around the two aims above):
 
@@ -107,7 +108,8 @@ Rules for every dataset we add:
   boxes sit on stalls. A dataset that labels only some stalls teaches the model to ignore stalls (as PKLot did).
 - **License recorded** in `data/SOURCES.md` before use (still to be written). No redistribution of anything we have not checked.
 - **Split by day, camera or lot**, never random by image.
-- Class mapping to `empty_spot` / `occupied_spot`. Rotated or quad labels are converted to their axis-aligned envelope.
+- Class mapping to `empty_spot` / `occupied_spot`. HBB format (E5): rotated or quad labels become their axis-aligned
+  envelope. OBB format (E6, the website model): the stall's 4 corners are kept.
 - Merged result is cached on Drive so Colab sessions restart quickly. Datasets are downloaded in Colab, not locally.
 
 ### Datasets in use (checked 2026-12-13 by reading real annotation files and previews)
@@ -159,48 +161,61 @@ If public data is not enough, label 50 to 100 of our own photos from lots where 
   (`make_splits.py` drops frames below 90% labeled).
 - The Roboflow "PKLot 640" copy in `Data/` is not used: rotation lost, images stretched to 640x640, and its splits share days (leakage).
 
-## Product behavior (unchanged)
+## Product behavior (as built, 2026-12-16)
 
 ### Page states
 
-1. **Idle:** empty state with "Upload photo" and "Use camera".
+1. **Idle:** "Upload photo" button (or drag and drop), and under it "Try a sample photo", which opens a picker with the
+   12 test-split frames in `frontend/public/samples/` (each tagged "New camera" for the held-out CNR cameras or "New day").
 2. **Analyzing:** loading state, inputs disabled.
-3. **Result:** annotated photo, filters, spot list, dashboard.
-4. **Error:** clear message with retry (unsupported file, too large, backend unreachable, nothing detected, camera denied).
+3. **Result:** annotated photo, filters, spot list, dashboard. For a sample photo, a caption shows its camera and weather
+   with "Choose another sample". When the API's `view_check` says the photo does not look like a CCTV view, an amber
+   notice above the photo says detection may not be optimal and lists the reasons (drone camera, phone camera,
+   portrait photo, weak detection).
+4. **Error:** clear message with retry (unsupported file, too large, backend unreachable, nothing detected, sample photo
+   could not be loaded).
 
 ### Filters, spots, overlay, dashboard
 
-Same as phase 1: tabs All / Available (n) / Occupied (n); spot numbers grouped by status (click to highlight, both ways);
-SVG overlay scaled from original image pixels; dashboard with summary cards, occupancy gauge, available vs occupied bar,
-sortable spot table with low-confidence flag, analysis info, download annotated image, analyze another photo.
+Tabs All / Available (n) / Occupied (n); spot numbers grouped by status. SVG overlay scaled from original image pixels:
+solid outline for available, dashed for occupied. Selecting a stall (click its number, or click it on the photo) dims
+the rest of the photo and keeps the stall at full brightness, with its outline and a label (stall number, status,
+confidence). The spotlight glides between stalls, hovering a number previews the stall, and the photo scrolls to an
+off-screen stall. Reduced-motion settings turn the animations off. Dashboard: summary cards ("Stalls found"),
+occupancy, available vs occupied bar, sortable stall table with low-confidence flag, analysis info, download annotated
+image, analyze another photo.
 
 ### Numbering rule
 
 Row clustering by center-y (tolerance about half the median stall height), rows top to bottom, left to right inside a row,
 numbers 1..N per photo, assigned in the backend.
 
-### UI changes planned with the new model (deferred until the model is settled)
+### UI wording changes (done)
 
-- The "nothing detected" error must not blame the user. The old text ("try a photo taken from above") is wrong for
-  top-down photos. New wording: the model did not recognize a parking lot in this photo.
-- Strengthen the limitation note: photos from very different views can fail completely, not just "be less accurate".
-- "Total spots" means stalls the model found, not necessarily every stall in the lot. Word it that way.
+- The "nothing detected" error no longer blames the user: "The model did not recognize a parking lot in this photo."
+- The limitation note says unusual views (night, fisheye, very unusual angles) can fail completely.
+- "Total spots" is now "Stalls found", since it counts stalls the model found, not every stall in the lot.
 
-## System architecture (unchanged)
+## System architecture
 
 ```
-Browser (upload or camera snapshot) -> POST /api/analyze (multipart image)
-FastAPI -> decode + EXIF fix -> YOLO (HBB or OBB) -> post-process -> numbering -> JSON
+Browser (upload or sample photo) -> POST /api/analyze (multipart image)
+FastAPI -> decode, read EXIF camera maker, EXIF fix -> YOLO (OBB or HBB) -> class-agnostic NMS -> numbering
+        -> view check -> JSON
 Browser renders overlay, filters, spot list, dashboard
 ```
 
-- The backend already supports both OBB and HBB weights; HBB boxes become four-corner polygons.
-- `MODEL_PATH`, `CONF_THRESHOLD`, `LOW_CONF_THRESHOLD`, `USE_NMS_FREE`, `IMGSZ`, `DEVICE`, `MAX_UPLOAD_MB`,
-  `FRONTEND_ORIGIN`, `DEMO_MODE` stay as documented in `README.md`.
+- Default model: `backend/models/best.pt`, which is E6, run at its training size of
+  1280 px. It is the only weights file in the repo; E5 is in git history (commit `2d82a6f`). The backend supports both OBB and HBB weights; HBB boxes become four-corner polygons.
+- `MODEL_PATH`, `CONF_THRESHOLD`, `LOW_CONF_THRESHOLD`, `USE_NMS_FREE`, `NMS_IOU`, `AGNOSTIC_NMS`, `IMGSZ`, `DEVICE`,
+  `MAX_UPLOAD_MB`, `FRONTEND_ORIGIN`, `FRONTEND_DIST`, `DEMO_MODE` are documented in `README.md`.
+- The backend serves the built frontend (`frontend/dist`) at `/`, including the sample photos at `/samples/`.
+- Backend tests: 29 pass (2026-12-16).
 - **Confidence threshold and inference size [OPEN]:** the default 0.25 has never been tuned. Choose both on the
   validation split of the new merged data, not on the test photos.
-- Response schema is unchanged (`image`, `spots[{id,status,confidence,polygon}]`, `summary`, `available_ids`,
-  `occupied_ids`, `inference_ms`, `conf_threshold`, plus `low_conf_threshold`, `nms_free`, `model`, `demo`).
+- Response schema: `image`, `spots[{id,status,confidence,low_confidence,polygon}]`, `summary`, `available_ids`,
+  `occupied_ids`, `inference_ms`, `conf_threshold`, `low_conf_threshold`, `nms_free`, `model`, `demo`, and
+  `view_check{likely_cctv,reasons}`.
 
 ## Experiments
 
@@ -213,11 +228,11 @@ Browser renders overlay, filters, spot list, dashboard
 | E7 | YOLO26n HBB | merged | lighter comparison | planned, optional |
 | E8 | best of E5/E6 | merged + PLds and/or own labeled photos | more CCTV viewpoints | planned, if needed |
 
-All runs: same splits and seed (0), configs and split lists committed. Ablations: `imgsz`, with and without PKLot.
+All runs: same splits and seed (0). The split code and settings are committed (`colab_v2/merge_datasets.py`, `build_notebook.py`); the split lists are rebuilt from them in Colab and are not in the repo. Ablations: `imgsz`, with and without PKLot.
 
 ## Training (fast)
 
-- Fine-tune from COCO-pretrained `yolo26s.pt`, 40 epochs (patience 15), imgsz 960, batch 16, close_mosaic 5, cosine LR, seed 0.
+- E5: fine-tune from COCO-pretrained `yolo26s.pt`, 40 epochs (patience 15), imgsz 960, batch 16, close_mosaic 5, cosine LR, seed 0. E6 settings are under "E6 setup" below.
 - Smoke test first (1 epoch on 2% of the data, passed). Ask the team before any long run.
 - Colab notebook `colab_v2/Parking_v2_training.ipynb`, generated by `colab_v2/build_notebook.py`. Checkpoints and results go
   to Drive; resume with the resume cell after a disconnect. The converted dataset is cached on Drive.
@@ -277,7 +292,7 @@ Findings:
 - **Angled views (by eye):** on PKLot UFPR04 and CNR camera 1, E5 draws large axis-aligned boxes that cover two or three stalls, while E6's rotated boxes follow the stall lines. On CNR camera 1, E6 also finds more stalls in the far rows (54 boxes vs 47; 35 labeled).
 - **Cost:** about twice the CPU time per image (about 290 ms vs 150 ms), still under a third of a second.
 
-Decision (2026-12-14): the website now uses E6. `best_e6_obb.pt` was copied to `backend/models/best.pt` (the default `MODEL_PATH`), so the server runs E6 at its training size of 1280 px with NMS, IoU 0.5 and class-agnostic NMS, with no env settings needed. Checked through the API: all boxes come back rotated, 0.27 to 0.35 s per image on CPU. E5 stays in `backend/models/best_e5_s.pt` (set `MODEL_PATH` to it, with `IMGSZ=960`, to go back).
+Decision (2026-12-14): the website now uses E6. `best_e6_obb.pt` was copied to `backend/models/best.pt` (the default `MODEL_PATH`), so the server runs E6 at its training size of 1280 px with NMS, IoU 0.5 and class-agnostic NMS, with no env settings needed. Checked through the API: all boxes come back rotated, 0.27 to 0.35 s per image on CPU. E5 was removed from `backend/models/` afterwards; to go back, restore `best_e5_s.pt` from git history (commit `2d82a6f`) and set `MODEL_PATH` to it, with `IMGSZ=960`.
 
 ### Backend change: class-agnostic NMS (2026-12-14)
 
@@ -353,10 +368,12 @@ Next: class-agnostic NMS and a lower NMS IoU in the backend; more CCTV viewpoint
 ## Repo layout
 
 ```
-project.new.md             # this file (local only, git-ignored)
+project_notes.md           # this file
 README.md                  # how to run the website
-backend/                   # FastAPI app, tests, models/best.pt (git-ignored)
+backend/                   # FastAPI app, tests
+backend/models/            # committed weights: best.pt (= E6, used by the site)
 frontend/                  # React + TypeScript + Vite + Tailwind (EN/ID)
+frontend/public/samples/   # 12 test-split sample frames, manifest.json, README with sources and licences
 colab_v2/                  # merge_datasets.py, check_labels.py, eval_sets.py,
                            # build_notebook.py, Parking_v2_training.ipynb (E5),
                            # Parking_e6_obb.ipynb (E6)
@@ -371,7 +388,7 @@ report/                    # planned
 3. Collect the 15 to 20 team test photos and check E6 on them (parking deck, drone).
 4. Tune `CONF_THRESHOLD`, `IMGSZ` and NMS mode on validation data.
 5. If CCTV or top-down views still fail: tiled inference, then PLds or own labeled photos (E8).
-6. UI wording changes; record dataset licences in `data/SOURCES.md`.
+6. Record dataset licences in `data/SOURCES.md` (the UI wording changes are done).
 7. Report.
 
 ## Rules for Claude Code
@@ -389,7 +406,9 @@ report/                    # planned
 
 ## Open questions / TODO
 
-- [done] HBB YOLO26s as the main model, merged-data training, RF-DETR and Oriented R-CNN dropped.
+- [done] YOLO26s on merged data, RF-DETR and Oriented R-CNN dropped. Main model changed from HBB (E5) to OBB (E6) on 2026-12-14.
+- [done] Camera snapshot button dropped (2026-12-16).
+- [done] One weights file is kept, `backend/models/best.pt`.
 - [open] Collect the 15 to 20 team test photos (still needed for the real generalization check).
 - [open] Write `data/SOURCES.md` with licences and label-coverage verdicts for the datasets above.
 - [open] Tune `CONF_THRESHOLD`, `IMGSZ` and NMS mode on validation data after training.

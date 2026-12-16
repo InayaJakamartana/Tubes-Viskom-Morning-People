@@ -1,7 +1,7 @@
 # ParkSpot: Parking Space Availability Detection
 
-Tugas Besar Visi Komputer. Upload a photo of a parking lot or take one with the camera. A YOLO26s-OBB model
-detects the parking stalls and marks each one available or occupied.
+Tugas Besar Visi Komputer. Upload a photo of a parking lot and a YOLO26s-OBB model detects the parking stalls
+and marks each one available or occupied. It works best on fixed, elevated camera views; not every photo will work.
 
 The website shows:
 
@@ -47,7 +47,7 @@ Open <http://localhost:5173>. Vite forwards `/api` to port 8000.
 ### From a phone on the same Wi-Fi
 
 Add `--host 0.0.0.0` to the server command, then open `http://<laptop-ip>:8000` on the phone. Anyone on that network
-can then reach the server. Photo upload works, but the in-page camera needs HTTPS or `localhost`.
+can then reach the server.
 
 ## Model
 

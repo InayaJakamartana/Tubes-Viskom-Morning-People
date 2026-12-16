@@ -30,3 +30,6 @@ project.new.md
 
 # TypeScript build cache
 *.tsbuildinfo
+
+# report PDF (kept locally)
+report/*.pdf
