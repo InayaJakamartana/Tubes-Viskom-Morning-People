@@ -1,4 +1,4 @@
-"""Response models for the API (schema from project.md, plus a few fields the dashboard needs)."""
+"""Response models for the API (the API schema, plus a few fields the dashboard needs)."""
 
 from __future__ import annotations
 

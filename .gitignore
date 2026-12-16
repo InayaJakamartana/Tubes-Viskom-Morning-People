@@ -24,3 +24,9 @@ frontend/dist/
 Thumbs.db
 *.log
 .env
+
+# local-only planning doc
+project.new.md
+
+# TypeScript build cache
+*.tsbuildinfo

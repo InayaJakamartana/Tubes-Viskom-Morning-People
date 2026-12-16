@@ -1,8 +1,8 @@
 # Parking Space Availability Detection: Lightweight YOLO Web App (any parking lot photo)
 
-> **DRAFT for team review (updated 2026-12-13).** This replaces `project.md` once approved. The phase-1 proposal
-> (PKLot-only, OBB, RF-DETR, Oriented R-CNN) is discarded. Items marked **[OPEN]** are questions. "Measured" means our own
-> run produced the number; phase-2 training results are still pending. See `notes.md` for the narrative report.
+> **Project plan and notes in one file (updated 2026-12-16).** The website uses E6 (YOLO26s-OBB). Testing on our own
+> photos is next. The phase-1 proposal (PKLot-only, RF-DETR, Oriented R-CNN) is discarded. Items marked **[OPEN]** are
+> questions. "Measured" means our own run produced the number.
 
 Course project: Tugas Besar Visi Komputer.
 Team: Muhammad Zayyad Azizan (103012340211), Farrel Immanuel Pasaribu (103012340215), Inaya Sakina Jakamartana (103012340310).
@@ -24,7 +24,7 @@ keeps a visible limitation note.
 ## What we learned in phase 1 (measured, our own runs and checks)
 
 Phase 1 trained YOLO26m-OBB (E2) and YOLO26m HBB (E1) on about 5,000 frames of the original PKLot (day-based splits,
-imgsz 1280, 100 epochs, Colab T4). Test split, subset `all`, from `outputs/eval/summary.csv`:
+imgsz 1280, 100 epochs, Colab T4). Test split, subset `all`, from `outputs/eval/summary.csv` on Drive:
 
 | Model | NMS mode | mAP50 | mAP50-95 | AP75 |
 |---|---|---|---|---|
@@ -34,7 +34,8 @@ imgsz 1280, 100 epochs, Colab T4). Test split, subset `all`, from `outputs/eval/
 | E1 HBB | with NMS | 0.990 | 0.961 | 0.990 |
 
 Caveats for the report: OBB and HBB mAP are computed with different IoU definitions and are not directly comparable;
-the test frames come from the same three cameras as training (different days).
+the test frames come from the same three cameras as training (different days). The weakest camera for OBB was UFPR04
+(mAP50-95 0.79). Phase-1 code and split lists are no longer in the repo; they are in git history (commit `d9fd477`).
 
 Findings that change the project:
 
@@ -44,6 +45,7 @@ Findings that change the project:
 - **The model does not transfer to other views.** On a parking-deck photo it found 1 stall at 40% confidence (about 30
   visible). On a top-down drone photo it found 0 stalls at the default threshold and 0 at confidence 0.01 (imgsz 1280);
   at imgsz 1920 it found 10 boxes at confidence 0.01, mostly wrong. Lowering the threshold does not fix it.
+  On a PKLot photo in the app it found only 75 stalls and missed many empty ones.
 - Cause: three fixed, elevated cameras plus partial labels. Model size is not the bottleneck; data diversity is.
 
 ## Decisions
@@ -62,15 +64,22 @@ Kept from phase 1:
 
 Changed (approved: the team restarted the project around the two aims above):
 
-- **Main model: YOLO26s, horizontal boxes (HBB), COCO-pretrained, fine-tuned.** Smaller and faster to train than
-  YOLO26m. Most public parking data has plain boxes, so merging is simple. The API still returns four-corner polygons.
-  Weight name to confirm at download (`yolo26s.pt`). YOLO26n is the lighter fallback if latency matters.
+- **Main model: YOLO26s, COCO-pretrained, fine-tuned. The website uses the rotated-box version, E6 (`yolo26s-obb`).**
+  Smaller and faster to train than YOLO26m, and COCO pretraining means it already knows cars and scenes. YOLO26n is the
+  lighter fallback if latency matters. The API returns four-corner polygons for either box type.
+- **Phase 2 started with horizontal boxes (E5)** because the bottleneck was data diversity, not box type: HBB lets one
+  simple converter merge all three datasets, and phase 1 gave no evidence that OBB was better. The known cost was loose,
+  overlapping boxes on oblique cameras, which E6 was trained to fix.
 - **Training data: a merge of several parking datasets**, with PKLot as a minority share. See Data.
-- **OBB is no longer the deployed model.** The OBB vs HBB research question is answered by phase 1 only (PKLot, same-camera
-  test). The report presents it as such, with the caveats above.
+- **OBB vs HBB** is compared twice: phase 1 (PKLot, same-camera test, with the caveats above) and E5 vs E6 on the merged
+  data (see "E5 vs E6 on the same yardstick").
 - **RF-DETR and Oriented R-CNN are dropped** with the rest of the original proposal.
-- **OBB is a possible later experiment, not part of the first round.** If horizontal boxes prove too loose on oblique
-  views, train `yolo26s-obb` on the same splits for a like-for-like comparison.
+- **Why restart instead of patching phase 1:** it scored about 0.99 mAP50 and still failed on real photos. The problem was
+  the data, so a bigger model or a lower threshold would not fix it. That meant new datasets, a new converter and new splits.
+- **Why crop PKLot to the labeled region:** unlabeled stalls inside the image are taught as background, which caused the
+  missed empty stalls.
+- **Why hold out whole cameras and lots:** splitting by day on one camera only shows the model works on that view.
+- **Why datasets are processed in Colab:** local storage is short. Only small outputs are saved to Drive.
 - Local GPU (RTX 3050 Laptop, 4 GB) is used for dataset checks, smoke tests and zero-shot comparisons. Long training stays on Colab.
 
 ## Evaluation (defines "works on any lot")
@@ -126,7 +135,17 @@ Sources: [PKLot paper](https://ar5iv.labs.arxiv.org/html/2107.12207),
   train / val / test_days (about 70/15/15).
 - CNRPark-EXT cameras 3 and 8: test only (`test_cnr_holdout`). The choice of cameras is arbitrary and can be changed.
 - ACPDS: train to train (each image repeated 3 times), valid to val, test to `test_acpds`.
-- Result: train 3,693 images (239,430 boxes), val 696, test_days 677, test_cnr_holdout 600, test_acpds 27.
+- Result (measured from `stats.json`), labels checked by eye on a montage before training:
+
+| Split | Images | Boxes |
+|---|---|---|
+| train | 3,693 (4,155 list lines) | 239,430 (119,104 empty, 120,326 occupied) |
+| val | 696 | 54,477 |
+| test_days | 677 | 51,415 |
+| test_cnr_holdout | 600 | 23,400 |
+| test_acpds | 27 | 1,490 |
+
+
 - Not applied yet: MetaPKLot `removed_images` and non-working-day lists (format not checked).
 
 If public data is not enough, label 50 to 100 of our own photos from lots where the model fails, after the first round.
@@ -203,7 +222,7 @@ All runs: same splits and seed (0), configs and split lists committed. Ablations
 - Colab notebook `colab_v2/Parking_v2_training.ipynb`, generated by `colab_v2/build_notebook.py`. Checkpoints and results go
   to Drive; resume with the resume cell after a disconnect. The converted dataset is cached on Drive.
 
-### E6 plan: rotated boxes (set up 2026-12-14, not trained)
+### E6 setup: rotated boxes (2026-12-14)
 
 Why: on angled CCTV rows E5's horizontal boxes become large and overlap, and the unseen-camera mAP50-95 is 0.55 (boxes do not line up). Rotated boxes fit an angled stall; 1280 px helps the small far stalls.
 
@@ -322,32 +341,36 @@ Second CCTV view (high, rows at roughly 35 degrees to the image axes): 66 stalls
 
 Next: class-agnostic NMS and a lower NMS IoU in the backend; more CCTV viewpoints (PLds, own labeled frames); OBB, imgsz 1280 and scale augmentation in the next run (E6).
 
-## Suggested repo layout
+## Known limitations
+
+- **Unlabeled cars in CNR.** In held-out camera 3 the top row of cars is unlabeled, so correct detections there count as
+  false positives. Trust recall and a visual check more there.
+- **Camera 9 is a night scene** with red-light artifacts. Expect it to score worst.
+- **Gaps in coverage:** night/IR, fisheye, very low resolution, very high mounting, different stall markings and true
+  drone top-down views. Surveillance-style views are best covered.
+- ACPDS image size and EXIF orientation were not verified beforehand. The converter prints a count of non-standard orientations.
+
+## Repo layout
 
 ```
-project.md                 # this file once approved
+project.new.md             # this file (local only, git-ignored)
+README.md                  # how to run the website
 backend/                   # FastAPI app, tests, models/best.pt (git-ignored)
 frontend/                  # React + TypeScript + Vite + Tailwind (EN/ID)
-configs/                   # dataset YAMLs
-data/
-  SOURCES.md               # per-dataset source, license, label-coverage verdict (planned)
-  splits/                  # committed split lists
-colab/                     # everything uploaded to Drive for Colab
-  PKLot_training.ipynb     # phase 1 notebook (record of the discarded approach)
-colab_v2/                  # phase 2: merge_datasets.py, check_labels.py, eval_sets.py,
-                           #          build_notebook.py, Parking_v2_training.ipynb (E5),
-                           #          Parking_e6_obb.ipynb (E6)
-notes.md                   # narrative report of both phases
-report/
+colab_v2/                  # merge_datasets.py, check_labels.py, eval_sets.py,
+                           # build_notebook.py, Parking_v2_training.ipynb (E5),
+                           # Parking_e6_obb.ipynb (E6)
+data/SOURCES.md            # per-dataset source, license, label-coverage verdict (planned)
+report/                    # planned
 ```
 
 ## Build order
 
 1. Done: find and verify datasets; converter, label check and notebook; smoke test.
-2. In progress: train E5 and evaluate on all test sets.
-3. Collect the 15 to 20 team test photos and check E5 on them (parking deck, drone).
-4. Pick `CONF_THRESHOLD`, `IMGSZ`, NMS mode on validation data; install the weights in the backend.
-5. In progress: OBB run E6 (notebook ready), then PLds or own labeled photos (E8) if CCTV views still fail.
+2. Done: train and evaluate E5 and E6; the website uses E6.
+3. Collect the 15 to 20 team test photos and check E6 on them (parking deck, drone).
+4. Tune `CONF_THRESHOLD`, `IMGSZ` and NMS mode on validation data.
+5. If CCTV or top-down views still fail: tiled inference, then PLds or own labeled photos (E8).
 6. UI wording changes; record dataset licences in `data/SOURCES.md`.
 7. Report.
 
@@ -370,9 +393,9 @@ report/
 - [open] Collect the 15 to 20 team test photos (still needed for the real generalization check).
 - [open] Write `data/SOURCES.md` with licences and label-coverage verdicts for the datasets above.
 - [open] Tune `CONF_THRESHOLD`, `IMGSZ` and NMS mode on validation data after training.
-- [done] Decided to run the OBB comparison, now E6 (2026-12-14). Training waits for the team's go-ahead.
+- [done] OBB comparison E6 trained and evaluated (2026-12-14).
 - [open] Request PLds image credentials (UAM VPU Lab form); its stall annotations are already in MetaPKLot.
 - [note] `frontend/public/samples/` redistributes 12 MetaPKLot frames, one per camera, all from the test splits (10 `test_days`, 2 `test_cnr_holdout`). The split was recomputed locally from the annotation files with the converter's functions and matches E5's test sets exactly (677 and 600 frames). Sources, licences and credits are in its README. No ACPDS images there (licence not stated).
 - [open] Check the Roboflow overhead/drone sets in a browser (image count, licence, variety) if drone photos matter.
-- [open] Commit `data/splits/` from phase 1 (downloaded from Drive, not yet moved) or drop it, since phase 1 is discarded.
+- [done] Phase-1 code and split lists removed from the repo.
 - [local] Hosting for the backend and frontend stays local.

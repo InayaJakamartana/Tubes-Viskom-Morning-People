@@ -1,4 +1,4 @@
-"""Spot numbering rule (project.md).
+"""Spot numbering rule.
 
 Group stalls into rows by the vertical position of their centers (tolerance =
 about half the median stall height), sort rows top to bottom, sort stalls in a
