@@ -65,7 +65,7 @@ Measured with NMS at 1280 px:
 | ACPDS photos of unseen lots | 27 | 0.811 | 0.764 |
 
 Expect it to miss stalls in new lots. Top-down drone photos are likely to fail, because
-the training data has no straight-down views. Full results and limitations are in [project_notes.md](project_notes.md).
+the training data has no straight-down views.
 
 ## API
 

@@ -33,3 +33,6 @@ project.new.md
 
 # report PDF (kept locally)
 report/*.pdf
+
+# local-only project notes
+project_notes.md
